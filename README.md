@@ -11,7 +11,7 @@ Press `Super + Space`, `Ctrl + Shift + Esc`, or any shortcut combination and wat
 - **Mechanical Keycap Styling**: Realistic 3D keycap geometry with bottom shadow bevels, depression travel animations on press, and spring return on release.
 - **Theme-Adaptive**: Fully integrated with Omarchy's color tokens (`Color.popups.*`, `Color.accent`) and typography (`Style.font.*`). Looks sharp and maintains high contrast in both light and dark themes.
 - **Smart Filtering**: Ignores normal typing (letters, numbers, space, standalone Shift); only activates when shortcut modifiers (`Super`, `Ctrl`, `Alt`) are invoked.
-- **Typing Mode (off by default)**: Switch it on to also show the keys you type, as a trail of the latest twelve with the newest lit. A shortcut takes the row over while it is held.
+- **Three Modes**: `shortcuts` (the default), `typing`, which also shows the keys you type as a trail of the latest twelve with the newest lit, and `off`. A shortcut takes the row over while it is held.
 - **Safe Layer-Shell Window**: Rendered via Wayland layer-shell on the currently focused monitor with an empty input mask, ensuring it never blocks desktop clicks or gaming inputs.
 
 ---
@@ -43,25 +43,31 @@ hyprctl reload
 
 ---
 
-## Typing Mode
+## Modes
 
-Ordinary typing is not shown, and not sent anywhere, until you switch typing
-mode on:
+The row has three modes. It starts in `shortcuts`.
+
+| Mode | Shows |
+| --- | --- |
+| `shortcuts` | Held shortcuts only. Ordinary typing is neither shown nor sent anywhere. |
+| `typing` | Shortcuts, plus a trail of the keys you type. |
+| `off` | Nothing. The bridge publishes no key events at all. |
 
 ```bash
-hyprctl eval 'omarchy_keycaps_typing()'        # toggle
-hyprctl eval 'omarchy_keycaps_typing(true)'    # on
-hyprctl eval 'omarchy_keycaps_typing(false)'   # off
+hyprctl eval 'omarchy_keycaps_mode()'           # next: shortcuts -> typing -> off -> shortcuts
+hyprctl eval 'omarchy_keycaps_mode("typing")'   # or name one
 ```
 
-The row shows `TYPING ON` or `TYPING OFF` when it changes. Bind the toggle to a
-key if you use it often. The mode lives in the Hyprland bridge, so a
-`hyprctl reload` or a restart of Hyprland turns it off again.
+The row shows `SHORTCUTS`, `TYPING` or `KEYS OFF` when the mode changes; if a
+shortcut is held at that moment (the key you bound the switch to, usually) it
+shows once the shortcut is released. Bind the first command to a key if you
+switch often. The mode lives in the Hyprland bridge, so a `hyprctl reload` or a
+restart of Hyprland returns it to `shortcuts`.
 
-While it is on, each key you press travels over Hyprland's event socket to the
-shell. Any program running as your user can read that socket, so treat typing
-mode as you would a screen recording: switch it off before typing a password.
-Keys are labelled as printed on the keycap (`1`, not `!`).
+In `typing`, each key you press travels over Hyprland's event socket to the
+shell. Any program running as your user can read that socket, so treat it as
+you would a screen recording: switch away from `typing` before entering a
+password. Keys are labelled as printed on the keycap (`1`, not `!`).
 
 ## Settings
 

@@ -157,18 +157,32 @@ test('a shortcut replaces the typing trail, and typing replaces a lingering shor
   assert.deepEqual(s.model, [])
 })
 
-test('typed keys ignore stale packets, and a mode change is announced on the row', () => {
+test('typed keys ignore stale packets', () => {
   const s = state()
   const typed = (sequence, code) => s.typedStream({ session: 'session-a', sequence, code })
   assert.equal(typed(1, 43), 'type')
   assert.equal(typed(1, 31), 'stale')
   assert.equal(typed(2, 31), 'type')
   assert.equal(s.typedStream({ session: 'bad session!', sequence: 3, code: 31 }), 'invalid')
-  assert.equal(s.mode(true), 'type')
-  assert.deepEqual(caps(s), [['TYPING ON', true]])
-  assert.equal(s.mode(false), 'type')
-  assert.deepEqual(caps(s), [['TYPING OFF', true]])
-  s.mode(true)
+})
+
+test('a mode notice shows on the row and the first typed key replaces it', () => {
+  const s = state()
+  assert.equal(s.notice('TYPING'), 'type')
+  assert.deepEqual(caps(s), [['TYPING', true]])
   s.typedKey(43)
-  assert.deepEqual(caps(s), [['H', true]]) // the notice is not part of the trail
+  assert.deepEqual(caps(s), [['H', true]])
+  assert.equal(s.notice('<b>nope</b>'), 'invalid')
+})
+
+test('a notice sent while a shortcut is held waits for the release', () => {
+  const s = state()
+  s.event(133, true)
+  assert.equal(s.notice('SHORTCUTS'), 'none')
+  assert.deepEqual(caps(s), [['SUPER', true]])
+  assert.equal(s.event(133, false), 'type')
+  assert.deepEqual(caps(s), [['SHORTCUTS', true]])
+  // It is shown once, not again after the next shortcut.
+  s.event(133, true)
+  assert.equal(s.event(133, false), 'linger')
 })

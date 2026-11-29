@@ -17,7 +17,8 @@ Item {
   property var settings: Settings.normalize(null)
   readonly property int hideAfter: settings.hideAfter
   readonly property int typingHideAfter: settings.typingHideAfter
-  property bool typingMode: false
+  property string mode: "shortcuts" // mirrors the bridge: off | shortcuts | typing
+  readonly property var modeLabels: ({ off: "KEYS OFF", shortcuts: "SHORTCUTS", typing: "TYPING" })
   property string bridgeSession: ""
   readonly property real keycapScale: settings.keycapScale
   readonly property int bottomOffset: settings.bottomOffset
@@ -88,11 +89,10 @@ Item {
           return
         }
         if (event.data.indexOf(modePrefix) === 0) {
-          var on = JSON.parse(event.data.slice(modePrefix.length)).typing === true
-          // The bridge announces "off" on every load; only a change is news.
-          if (on !== root.typingMode) {
-            root.typingMode = on
-            root.present(root.shortcutState.mode(on))
+          var next = String(JSON.parse(event.data.slice(modePrefix.length)).mode || "")
+          if (root.modeLabels[next] !== undefined && next !== root.mode) {
+            root.mode = next
+            root.present(root.shortcutState.notice(root.modeLabels[next]))
           }
           return
         }
@@ -104,10 +104,10 @@ Item {
       if (event.data.indexOf(prefix) !== 0) return
       try {
         var snapshot = JSON.parse(event.data.slice(prefix.length))
-        // A new bridge session is a new Lua state, where typing mode is off.
+        // A new bridge session is a new Lua state, which starts in "shortcuts".
         if (snapshot && snapshot.session !== root.bridgeSession) {
           root.bridgeSession = String(snapshot.session || "")
-          root.typingMode = false
+          root.mode = "shortcuts"
         }
         root.present(root.shortcutState.stream(snapshot))
       } catch (e) {
@@ -158,7 +158,7 @@ Item {
       return root.present(root.shortcutState.typedKey(Number(code)))
     }
 
-    function typing(): string { return root.typingMode ? "on" : "off" }
+    function mode(): string { return root.mode }
     function clear(): string { return root.present(root.shortcutState.clear()) }
     function ping(): string { return "ok" }
     function getSettings(): string { return JSON.stringify(root.settings) }

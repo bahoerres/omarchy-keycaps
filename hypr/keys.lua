@@ -1,12 +1,13 @@
 -- Complete shortcut snapshots over Hyprland's ordered event socket. No process
--- is spawned on the keyboard path. Ordinary typing is forwarded only while
--- typing mode is switched on (see omarchy_keycaps_typing below).
+-- is spawned on the keyboard path. Ordinary typing is forwarded only in
+-- "typing" mode, and nothing at all in "off" (see omarchy_keycaps_mode below).
 local modifier_codes = { 133, 134, 37, 105, 50, 62, 64, 108 }
 local modifier_order = { "SUPER", "CTRL", "SHIFT", "ALT" }
 local held_codes = {}
 local regular_keys = {} -- ordered by physical press, not numeric keycode
 local sequence = 0
-local typing = false
+local mode = "shortcuts" -- "off" | "shortcuts" | "typing"; every Lua state starts here
+local next_mode = { off = "shortcuts", shortcuts = "typing", typing = "off" }
 local typed_sequence = 0
 
 -- A new Lua state gets a new identity, so sequence numbers can restart on reload.
@@ -87,24 +88,13 @@ end
 
 local function publish_mode()
   hl.dispatch(hl.dsp.event(string.format(
-    'omarchy-keycaps-mode,{"session":"%s","typing":%s}', session, typing and "true" or "false")))
+    'omarchy-keycaps-mode,{"session":"%s","mode":"%s"}', session, mode)))
 end
 
 local function publish_typed(code)
   typed_sequence = typed_sequence + 1
   hl.dispatch(hl.dsp.event(string.format(
     'omarchy-keycaps-typed,{"session":"%s","sequence":%d,"code":%d}', session, typed_sequence, code)))
-end
-
--- Typing mode: also show keys pressed without a shortcut modifier. The event
--- socket can be read by any program running as this user, so typed keys go on
--- it only after this is called, and a config reload (a new Lua state) turns it
--- off again. Call with true/false, or with nothing to toggle:
---   hyprctl eval 'omarchy_keycaps_typing()'
-function omarchy_keycaps_typing(on)
-  if on == nil then typing = not typing else typing = on == true end
-  publish_mode()
-  return typing
 end
 
 local function reconcile()
@@ -117,7 +107,32 @@ local function reconcile()
   end
 end
 
+-- What the row shows: "off" nothing, "shortcuts" held shortcuts (the default),
+-- "typing" shortcuts plus the keys typed without a modifier. Call with a mode
+-- name, or with nothing to move to the next one:
+--   hyprctl eval 'omarchy_keycaps_mode()'
+-- The event socket can be read by any program running as this user, so typed
+-- keys go on it only in "typing", and a config reload (a new Lua state) falls
+-- back to "shortcuts".
+function omarchy_keycaps_mode(name)
+  if name == nil then mode = next_mode[mode] elseif next_mode[name] then mode = name end
+  if mode == "off" then
+    held_codes = {}
+    regular_keys = {}
+    publish(true) -- take down whatever is showing, then announce
+    publish_mode()
+  else
+    -- Keys were not tracked while off, and the key that switched the mode is
+    -- usually still held: catch up first so the announcement waits for release.
+    reconcile()
+    publish(false)
+    publish_mode()
+  end
+  return mode
+end
+
 hl.on("input.keyboard.key", function(code, _, state)
+  if mode == "off" then return end
   -- Hyprland uses state 2 for repeats. It is not a release.
   if state ~= 0 and state ~= 1 then return end
   if type(code) ~= "number" or code % 1 ~= 0 or code <= 0 or code >= 768 then return end
@@ -136,7 +151,7 @@ hl.on("input.keyboard.key", function(code, _, state)
       if not index and has_shortcut(logical_modifiers()) then
         regular_keys[#regular_keys + 1] = code
         publish(false)
-      elseif typing and not has_shortcut(logical_modifiers()) then
+      elseif mode == "typing" and not has_shortcut(logical_modifiers()) then
         publish_typed(code)
       end
     elseif index then
@@ -157,6 +172,7 @@ end)
 -- are pressed. Empty heartbeats do not extend the service's dismissal timer.
 if type(hl.timer) == "function" then
   hl.timer(function()
+    if mode == "off" then return end
     reconcile()
     publish(false)
   end, { timeout = 1000, type = "repeat" })

@@ -14,6 +14,7 @@ var MAX_TYPED = 12
 function create(keyModel) {
   return {
     typed: [],
+    pendingNotice: "",
     typedSession: "",
     typedSequence: -1,
     rawKeys: [],
@@ -75,6 +76,12 @@ function create(keyModel) {
         // regular key remains physically down. Ordinary typing cannot extend it.
         this.active = ({})
         this.rawKeys = this.rawKeys.filter(function(key) { return keyModel.isModifier(key) })
+        if (wasShortcut && this.pendingNotice) {
+          // The shortcut that switched the mode has been let go: say what it did.
+          var label = this.pendingNotice
+          this.pendingNotice = ""
+          return this.notice(label)
+        }
         this.rebuild()
         return wasShortcut ? "linger" : "none"
       }
@@ -105,7 +112,7 @@ function create(keyModel) {
       if (typeof code !== "number" || !validKey(code)) return "invalid"
       if (this.hasShortcut(this.active)) return "none"
       this.displayed = ({}) // a lingering shortcut gives way to typing
-      // The "TYPING ON" notice is not a key: the first real key replaces it.
+      // A mode notice is not a key: the first real key replaces it.
       if (this.typed.length === 1 && this.typed[0].label !== undefined) this.typed = []
       this.typed.push({ code: code, ord: ++this.counter })
       if (this.typed.length > MAX_TYPED) this.typed.shift()
@@ -124,11 +131,16 @@ function create(keyModel) {
       return this.typedKey(message.code)
     },
 
-    // Typing mode switched: say so on the row, where the person is looking.
-    mode: function(on) {
-      if (this.hasShortcut(this.active)) return "none"
+    // Say something on the row (a mode change), where the person is looking.
+    // While a shortcut is held it would be replaced at once, so it waits.
+    notice: function(label) {
+      if (typeof label !== "string" || !/^[A-Z ]{1,24}$/.test(label)) return "invalid"
+      if (this.hasShortcut(this.active)) {
+        this.pendingNotice = label
+        return "none"
+      }
       this.displayed = ({})
-      this.typed = [{ code: 0, ord: ++this.counter, label: on ? "TYPING ON" : "TYPING OFF" }]
+      this.typed = [{ code: 0, ord: ++this.counter, label: label }]
       this.rebuild()
       return "type"
     },
@@ -168,6 +180,7 @@ function create(keyModel) {
 
     clear: function() {
       this.typed = []
+      this.pendingNotice = ""
       this.rawKeys = []
       this.active = ({})
       this.displayed = ({})
