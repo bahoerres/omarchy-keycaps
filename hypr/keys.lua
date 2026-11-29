@@ -6,7 +6,8 @@ local modifier_order = { "SUPER", "CTRL", "SHIFT", "ALT" }
 local held_codes = {}
 local regular_keys = {} -- ordered by physical press, not numeric keycode
 local sequence = 0
-local mode = "shortcuts" -- "off" | "shortcuts" | "typing"; every Lua state starts here
+local default_mode = "off" -- what a fresh start and every config reload return to
+local mode = default_mode -- "off" | "shortcuts" | "typing"
 local next_mode = { off = "shortcuts", shortcuts = "typing", typing = "off" }
 local typed_sequence = 0
 
@@ -107,13 +108,13 @@ local function reconcile()
   end
 end
 
--- What the row shows: "off" nothing, "shortcuts" held shortcuts (the default),
+-- What the row shows: "off" nothing (the default), "shortcuts" held shortcuts,
 -- "typing" shortcuts plus the keys typed without a modifier. Call with a mode
 -- name, or with nothing to move to the next one:
 --   hyprctl eval 'omarchy_keycaps_mode()'
--- The event socket can be read by any program running as this user, so typed
--- keys go on it only in "typing", and a config reload (a new Lua state) falls
--- back to "shortcuts".
+-- The event socket can be read by any program running as this user, so key
+-- events go on it only once a mode is chosen, typed keys only in "typing",
+-- and a config reload returns to "off".
 function omarchy_keycaps_mode(name)
   if name == nil then mode = next_mode[mode] elseif next_mode[name] then mode = name end
   if mode == "off" then
@@ -166,6 +167,10 @@ hl.on("config.reloaded", function()
   held_codes = {}
   regular_keys = {}
   publish(true)
+  if mode ~= default_mode then
+    mode = default_mode
+    publish_mode()
+  end
 end)
 
 -- Recover missed releases and shell restarts, including when no further keys

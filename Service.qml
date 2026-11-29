@@ -17,7 +17,7 @@ Item {
   property var settings: Settings.normalize(null)
   readonly property int hideAfter: settings.hideAfter
   readonly property int typingHideAfter: settings.typingHideAfter
-  property string mode: "shortcuts" // mirrors the bridge: off | shortcuts | typing
+  property string mode: "off" // mirrors the bridge, which starts off: off | shortcuts | typing
   readonly property var modeLabels: ({ off: "KEYS OFF", shortcuts: "SHORTCUTS", typing: "TYPING" })
   property string bridgeSession: ""
   readonly property real keycapScale: settings.keycapScale
@@ -104,10 +104,10 @@ Item {
       if (event.data.indexOf(prefix) !== 0) return
       try {
         var snapshot = JSON.parse(event.data.slice(prefix.length))
-        // A new bridge session is a new Lua state, which starts in "shortcuts".
+        // A new bridge session is a new Lua state, which starts in "off".
         if (snapshot && snapshot.session !== root.bridgeSession) {
           root.bridgeSession = String(snapshot.session || "")
-          root.mode = "shortcuts"
+          root.mode = "off"
         }
         root.present(root.shortcutState.stream(snapshot))
       } catch (e) {
