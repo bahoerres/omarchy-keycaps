@@ -16,6 +16,9 @@ Item {
   property var heldModel: []
   property var settings: Settings.normalize(null)
   readonly property int hideAfter: settings.hideAfter
+  readonly property int typingHideAfter: settings.typingHideAfter
+  property bool typingMode: false
+  property string bridgeSession: ""
   readonly property real keycapScale: settings.keycapScale
   readonly property int bottomOffset: settings.bottomOffset
 
@@ -56,7 +59,14 @@ Item {
       hideTimer.stop()
       cleanupTimer.stop()
       showPanel()
+    } else if (action === "type") {
+      // A typed key: show the trail and start its own, longer, dismissal.
+      cleanupTimer.stop()
+      hideTimer.interval = root.typingHideAfter
+      showPanel()
+      hideTimer.restart()
     } else if (action === "linger") {
+      hideTimer.interval = root.hideAfter
       hideTimer.restart()
     } else if (action === "hide") {
       hideTimer.stop()
@@ -69,10 +79,37 @@ Item {
   Connections {
     target: Hyprland
     function onRawEvent(event) {
-      var prefix = "omarchy-keycaps,"
-      if (event.name !== "custom" || event.data.indexOf(prefix) !== 0) return
+      if (event.name !== "custom") return
+      var typedPrefix = "omarchy-keycaps-typed,"
+      var modePrefix = "omarchy-keycaps-mode,"
       try {
-        root.present(root.shortcutState.stream(JSON.parse(event.data.slice(prefix.length))))
+        if (event.data.indexOf(typedPrefix) === 0) {
+          root.present(root.shortcutState.typedStream(JSON.parse(event.data.slice(typedPrefix.length))))
+          return
+        }
+        if (event.data.indexOf(modePrefix) === 0) {
+          var on = JSON.parse(event.data.slice(modePrefix.length)).typing === true
+          // The bridge announces "off" on every load; only a change is news.
+          if (on !== root.typingMode) {
+            root.typingMode = on
+            root.present(root.shortcutState.mode(on))
+          }
+          return
+        }
+      } catch (e) {
+        console.warn("Keycaps: invalid typing event: " + e)
+        return
+      }
+      var prefix = "omarchy-keycaps,"
+      if (event.data.indexOf(prefix) !== 0) return
+      try {
+        var snapshot = JSON.parse(event.data.slice(prefix.length))
+        // A new bridge session is a new Lua state, where typing mode is off.
+        if (snapshot && snapshot.session !== root.bridgeSession) {
+          root.bridgeSession = String(snapshot.session || "")
+          root.typingMode = false
+        }
+        root.present(root.shortcutState.stream(snapshot))
       } catch (e) {
         console.warn("Keycaps: invalid bridge snapshot: " + e)
       }
@@ -117,6 +154,11 @@ Item {
       } catch (e) { return "invalid" }
     }
 
+    function typedKey(code: string): string {
+      return root.present(root.shortcutState.typedKey(Number(code)))
+    }
+
+    function typing(): string { return root.typingMode ? "on" : "off" }
     function clear(): string { return root.present(root.shortcutState.clear()) }
     function ping(): string { return "ok" }
     function getSettings(): string { return JSON.stringify(root.settings) }

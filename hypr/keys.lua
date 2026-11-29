@@ -1,10 +1,13 @@
 -- Complete shortcut snapshots over Hyprland's ordered event socket. No process
--- is spawned on the keyboard path, and ordinary typing is never forwarded.
+-- is spawned on the keyboard path. Ordinary typing is forwarded only while
+-- typing mode is switched on (see omarchy_keycaps_typing below).
 local modifier_codes = { 133, 134, 37, 105, 50, 62, 64, 108 }
 local modifier_order = { "SUPER", "CTRL", "SHIFT", "ALT" }
 local held_codes = {}
 local regular_keys = {} -- ordered by physical press, not numeric keycode
 local sequence = 0
+local typing = false
+local typed_sequence = 0
 
 -- A new Lua state gets a new identity, so sequence numbers can restart on reload.
 local uuid_file = assert(io.open("/proc/sys/kernel/random/uuid", "r"))
@@ -82,6 +85,28 @@ local function publish(reset)
   hl.dispatch(hl.dsp.event("omarchy-keycaps," .. payload))
 end
 
+local function publish_mode()
+  hl.dispatch(hl.dsp.event(string.format(
+    'omarchy-keycaps-mode,{"session":"%s","typing":%s}', session, typing and "true" or "false")))
+end
+
+local function publish_typed(code)
+  typed_sequence = typed_sequence + 1
+  hl.dispatch(hl.dsp.event(string.format(
+    'omarchy-keycaps-typed,{"session":"%s","sequence":%d,"code":%d}', session, typed_sequence, code)))
+end
+
+-- Typing mode: also show keys pressed without a shortcut modifier. The event
+-- socket can be read by any program running as this user, so typed keys go on
+-- it only after this is called, and a config reload (a new Lua state) turns it
+-- off again. Call with true/false, or with nothing to toggle:
+--   hyprctl eval 'omarchy_keycaps_typing()'
+function omarchy_keycaps_typing(on)
+  if on == nil then typing = not typing else typing = on == true end
+  publish_mode()
+  return typing
+end
+
 local function reconcile()
   if type(hl.is_key_down) ~= "function" then return end
   for _, code in ipairs(modifier_codes) do
@@ -111,6 +136,8 @@ hl.on("input.keyboard.key", function(code, _, state)
       if not index and has_shortcut(logical_modifiers()) then
         regular_keys[#regular_keys + 1] = code
         publish(false)
+      elseif typing and not has_shortcut(logical_modifiers()) then
+        publish_typed(code)
       end
     elseif index then
       table.remove(regular_keys, index)

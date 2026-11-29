@@ -11,6 +11,7 @@ Press `Super + Space`, `Ctrl + Shift + Esc`, or any shortcut combination and wat
 - **Mechanical Keycap Styling**: Realistic 3D keycap geometry with bottom shadow bevels, depression travel animations on press, and spring return on release.
 - **Theme-Adaptive**: Fully integrated with Omarchy's color tokens (`Color.popups.*`, `Color.accent`) and typography (`Style.font.*`). Looks sharp and maintains high contrast in both light and dark themes.
 - **Smart Filtering**: Ignores normal typing (letters, numbers, space, standalone Shift); only activates when shortcut modifiers (`Super`, `Ctrl`, `Alt`) are invoked.
+- **Typing Mode (off by default)**: Switch it on to also show the keys you type, as a trail of the latest twelve with the newest lit. A shortcut takes the row over while it is held.
 - **Safe Layer-Shell Window**: Rendered via Wayland layer-shell on the currently focused monitor with an empty input mask, ensuring it never blocks desktop clicks or gaming inputs.
 
 ---
@@ -42,6 +43,26 @@ hyprctl reload
 
 ---
 
+## Typing Mode
+
+Ordinary typing is not shown, and not sent anywhere, until you switch typing
+mode on:
+
+```bash
+hyprctl eval 'omarchy_keycaps_typing()'        # toggle
+hyprctl eval 'omarchy_keycaps_typing(true)'    # on
+hyprctl eval 'omarchy_keycaps_typing(false)'   # off
+```
+
+The row shows `TYPING ON` or `TYPING OFF` when it changes. Bind the toggle to a
+key if you use it often. The mode lives in the Hyprland bridge, so a
+`hyprctl reload` or a restart of Hyprland turns it off again.
+
+While it is on, each key you press travels over Hyprland's event socket to the
+shell. Any program running as your user can read that socket, so treat typing
+mode as you would a screen recording: switch it off before typing a password.
+Keys are labelled as printed on the keycap (`1`, not `!`).
+
 ## Settings
 
 Edit the **existing** `omarchy-keycaps` entry in the `plugins` array of
@@ -59,6 +80,7 @@ Edit the **existing** `omarchy-keycaps` entry in the `plugins` array of
 | Setting | Default | Range | Meaning |
 | --- | --- | --- | --- |
 | `hideAfter` | `1200` | `0–10000` | Milliseconds after the final shortcut modifier is released; `0` begins fading immediately. |
+| `typingHideAfter` | `2500` | `0–10000` | Milliseconds the typing trail stays after the last typed key. |
 | `keycapScale` | `1` | `0.5–2` | Scales cap dimensions, labels, gaps, and corner radii together, on top of the shell's UI scale. |
 | `bottomOffset` | `64` | `0–1000` | Distance from the screen bottom in shell-scaled units, independent of keycap size. |
 

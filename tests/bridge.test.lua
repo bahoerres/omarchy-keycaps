@@ -27,6 +27,7 @@ local function bridge(options, input_config)
   return {
     messages = messages,
     down = down,
+    typing = function(on) return env.omarchy_keycaps_typing(on) end,
     key = function(code, state)
       if state ~= 2 then down[code] = state == 1 or nil end
       events["input.keyboard.key"](code, 1, state)
@@ -125,4 +126,27 @@ for _, config in ipairs({
   b = bridge('', config); b.key(64, 1); b.expect('["ALT"]')
 end
 
-print('PASS: bridge filtering, Shift-first, dual modifiers, repeats, chords, reconciliation, reload, sequence, Alt/Super swap')
+-- Typing mode: nothing typed is forwarded until it is switched on, shortcuts
+-- still publish snapshots, and repeats and releases add nothing.
+b = bridge('')
+local function typed_count()
+  local n = 0
+  for _, message in ipairs(b.messages) do if message:match('^omarchy%-keycaps%-typed,') then n = n + 1 end end
+  return n
+end
+b.key(38, 1); b.key(38, 0)
+assert(typed_count() == 0, "typing must not be forwarded while the mode is off")
+assert(b.typing() == true)
+assert(b.messages[#b.messages] == 'omarchy-keycaps-mode,{"session":"test-session","typing":true}')
+b.key(38, 1); b.key(38, 2); b.key(38, 0)
+assert(b.messages[#b.messages] == 'omarchy-keycaps-typed,{"session":"test-session","sequence":1,"code":38}')
+assert(typed_count() == 1, "one event per press, none for repeat or release")
+b.key(133, 1); b.key(38, 1)
+b.expect('["SUPER",38]')
+assert(typed_count() == 1, "a key pressed under a shortcut is a shortcut, not typing")
+b.key(38, 0); b.key(133, 0)
+assert(b.typing(false) == false)
+b.key(39, 1); b.key(39, 0)
+assert(typed_count() == 1)
+
+print('PASS: bridge filtering, Shift-first, dual modifiers, repeats, chords, reconciliation, reload, sequence, Alt/Super swap, typing mode')

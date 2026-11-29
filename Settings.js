@@ -8,6 +8,7 @@ function normalize(entry) {
   entry = entry || {}
   return {
     hideAfter: Math.round(bounded(entry.hideAfter, 1200, 0, 10000)),
+    typingHideAfter: Math.round(bounded(entry.typingHideAfter, 2500, 0, 10000)),
     keycapScale: bounded(entry.keycapScale, 1, 0.5, 2),
     bottomOffset: Math.round(bounded(entry.bottomOffset, 64, 0, 1000))
   }

@@ -8,8 +8,14 @@ function validKeys(keys) {
   return Array.isArray(keys) && keys.length <= 256 && keys.every(validKey)
 }
 
+// Typing mode keeps a short trail of the latest keys, newest last.
+var MAX_TYPED = 12
+
 function create(keyModel) {
   return {
+    typed: [],
+    typedSession: "",
+    typedSequence: -1,
     rawKeys: [],
     active: ({}),
     displayed: ({}),
@@ -25,7 +31,23 @@ function create(keyModel) {
 
     rebuild: function() {
       var self = this
-      this.model = Object.keys(this.displayed).map(function(key) {
+      var chord = Object.keys(this.displayed)
+      if (chord.length === 0 && this.typed.length > 0) {
+        // No shortcut on show: the trail of typed keys, the newest one lit.
+        var last = this.typed.length - 1
+        this.model = this.typed.map(function(entry, index) {
+          var label = entry.label !== undefined ? entry.label : keyModel.labelFor(entry.code)
+          return {
+            code: entry.code,
+            ord: entry.ord,
+            label: label,
+            wide: entry.label !== undefined || keyModel.isWide(entry.code),
+            held: index === last
+          }
+        })
+        return
+      }
+      this.model = chord.map(function(key) {
         return {
           code: key,
           ord: self.displayed[key],
@@ -57,7 +79,10 @@ function create(keyModel) {
         return wasShortcut ? "linger" : "none"
       }
 
-      if (!wasShortcut) this.displayed = ({})
+      if (!wasShortcut) {
+        this.displayed = ({})
+        this.typed = [] // a shortcut takes the row over from the typing trail
+      }
       var newRegular = ordered.some(function(key) {
         return !keyModel.isModifier(key) && !this.active[key]
       }, this)
@@ -73,6 +98,39 @@ function create(keyModel) {
       this.active = next
       this.rebuild()
       return "show"
+    },
+
+    // One key typed without a shortcut modifier (typing mode only).
+    typedKey: function(code) {
+      if (typeof code !== "number" || !validKey(code)) return "invalid"
+      if (this.hasShortcut(this.active)) return "none"
+      this.displayed = ({}) // a lingering shortcut gives way to typing
+      // The "TYPING ON" notice is not a key: the first real key replaces it.
+      if (this.typed.length === 1 && this.typed[0].label !== undefined) this.typed = []
+      this.typed.push({ code: code, ord: ++this.counter })
+      if (this.typed.length > MAX_TYPED) this.typed.shift()
+      this.rebuild()
+      return "type"
+    },
+
+    typedStream: function(message) {
+      if (!message || typeof message.session !== "string" || !/^[a-zA-Z0-9:-]{1,80}$/.test(message.session)
+          || typeof message.sequence !== "number" || !isFinite(message.sequence)
+          || message.sequence % 1 !== 0 || message.sequence < 0) return "invalid"
+      if (this.retiredSessions[message.session]) return "stale"
+      if (message.session === this.typedSession && message.sequence <= this.typedSequence) return "stale"
+      this.typedSession = message.session
+      this.typedSequence = message.sequence
+      return this.typedKey(message.code)
+    },
+
+    // Typing mode switched: say so on the row, where the person is looking.
+    mode: function(on) {
+      if (this.hasShortcut(this.active)) return "none"
+      this.displayed = ({})
+      this.typed = [{ code: 0, ord: ++this.counter, label: on ? "TYPING ON" : "TYPING OFF" }]
+      this.rebuild()
+      return "type"
     },
 
     event: function(key, pressed) {
@@ -109,6 +167,7 @@ function create(keyModel) {
     },
 
     clear: function() {
+      this.typed = []
       this.rawKeys = []
       this.active = ({})
       this.displayed = ({})
@@ -121,6 +180,7 @@ function create(keyModel) {
     cleanup: function() {
       if (!this.hasShortcut(this.active)) {
         this.displayed = ({})
+        this.typed = []
         this.counter = 0
         this.rebuild()
       }

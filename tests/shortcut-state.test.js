@@ -133,3 +133,42 @@ test('repeated diagnostic presses do not change key order', () => {
   assert.equal(s.event(11, true), 'none')
   assert.deepEqual(caps(s), [['SUPER', true], ['2', true], ['1', true]])
 })
+
+test('typing mode keeps a trail of the latest keys with the newest one lit', () => {
+  const s = state()
+  assert.equal(s.typedKey(43), 'type')
+  assert.equal(s.typedKey(31), 'type')
+  assert.deepEqual(caps(s), [['H', false], ['I', true]])
+  for (let i = 0; i < 20; i++) s.typedKey(38)
+  assert.equal(s.model.length, 12)
+  assert.equal(s.typedKey('SUPER'), 'invalid')
+})
+
+test('a shortcut replaces the typing trail, and typing replaces a lingering shortcut', () => {
+  const s = state()
+  s.typedKey(43)
+  assert.equal(s.event(133, true), 'show')
+  assert.deepEqual(caps(s), [['SUPER', true]])
+  assert.equal(s.typedKey(31), 'none') // not while a shortcut is held
+  assert.equal(s.event(133, false), 'linger')
+  assert.equal(s.typedKey(31), 'type')
+  assert.deepEqual(caps(s), [['I', true]])
+  s.cleanup()
+  assert.deepEqual(s.model, [])
+})
+
+test('typed keys ignore stale packets, and a mode change is announced on the row', () => {
+  const s = state()
+  const typed = (sequence, code) => s.typedStream({ session: 'session-a', sequence, code })
+  assert.equal(typed(1, 43), 'type')
+  assert.equal(typed(1, 31), 'stale')
+  assert.equal(typed(2, 31), 'type')
+  assert.equal(s.typedStream({ session: 'bad session!', sequence: 3, code: 31 }), 'invalid')
+  assert.equal(s.mode(true), 'type')
+  assert.deepEqual(caps(s), [['TYPING ON', true]])
+  assert.equal(s.mode(false), 'type')
+  assert.deepEqual(caps(s), [['TYPING OFF', true]])
+  s.mode(true)
+  s.typedKey(43)
+  assert.deepEqual(caps(s), [['H', true]]) // the notice is not part of the trail
+})
